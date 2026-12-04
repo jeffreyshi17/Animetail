@@ -43,6 +43,7 @@ enum class NavStyle(
                 TopLevelRoute.Home,
                 TopLevelRoute.AnimeLibrary,
                 TopLevelRoute.MangaLibrary,
+                TopLevelRoute.NovelLibrary,
                 TopLevelRoute.Updates,
                 TopLevelRoute.History,
                 TopLevelRoute.Browse,

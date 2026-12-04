@@ -21,6 +21,7 @@ import androidx.compose.ui.util.fastAny
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.result.LocalResultEventBus
 import androidx.navigation3.runtime.result.ResultEffect
+import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.domain.ui.model.NavStyle
 import eu.kanade.domain.ui.model.currentNavigationStyle
@@ -66,16 +67,25 @@ import tachiyomi.presentation.core.screens.EmptyScreenAction
 import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.source.local.entries.manga.isLocal
 
+/**
+ * The manga library, or with [novels] the novels tab: the same library limited to novels, shown
+ * when novels have a tab of their own.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MangaLibraryTab() {
+fun MangaLibraryTab(novels: Boolean = false) {
     val navigator = LocalNavigator.current
     val context = LocalContext.current
     val resultEventBus = LocalResultEventBus.current
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
 
-    val viewModel = metroViewModel<MangaLibraryViewModel>()
+    // Both tabs live in the home screen's store, so they need keys of their own
+    val viewModel = assistedMetroViewModel<MangaLibraryViewModel, MangaLibraryViewModel.Factory>(
+        key = if (novels) "novel_library" else "manga_library",
+    ) {
+        create(isNovelTab = novels)
+    }
     val settingsViewModel = metroViewModel<MangaLibrarySettingsViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
 
@@ -107,7 +117,7 @@ fun MangaLibraryTab() {
         started
     }
 
-    val fromMore = currentNavigationStyle() == NavStyle.MOVE_MANGA_TO_MORE
+    val fromMore = !novels && currentNavigationStyle() == NavStyle.MOVE_MANGA_TO_MORE
 
     val navigateUp: (() -> Unit)? = if (fromMore) {
         { navigator.pop() }
@@ -115,7 +125,11 @@ fun MangaLibraryTab() {
         null
     }
 
-    val defaultTitle = stringResource(AYMR.strings.label_manga_library)
+    val defaultTitle = if (novels) {
+        stringResource(TLMR.strings.label_novel_library)
+    } else {
+        stringResource(AYMR.strings.label_manga_library)
+    }
 
     Scaffold(
         topBar = { scrollBehavior ->
@@ -337,11 +351,14 @@ fun MangaLibraryTab() {
         }
     }
 
-    ResultEffect<MangaLibrarySearchEvent> {
-        viewModel.search(it.query)
+    if (!novels) {
+        ResultEffect<MangaLibrarySearchEvent> {
+            viewModel.search(it.query)
+        }
     }
 
-    ResultEffect<Unit>(resultKey = TopLevelRoute.MangaLibrary.reselectEventKey) {
+    val route = if (novels) TopLevelRoute.NovelLibrary else TopLevelRoute.MangaLibrary
+    ResultEffect<Unit>(resultKey = route.reselectEventKey) {
         viewModel.showSettingsDialog()
     }
 }

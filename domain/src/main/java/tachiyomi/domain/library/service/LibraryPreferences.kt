@@ -187,6 +187,16 @@ class LibraryPreferences(
     val defaultCategory: Preference<Int> = preferenceStore.getInt(DEFAULT_MANGA_CATEGORY_PREF_KEY, -1)
     val lastUsedAnimeCategory = preferenceStore.getInt(Preference.appStateKey("last_used_anime_category"), 0)
     val lastUsedCategory: Preference<Int> = preferenceStore.getInt(Preference.appStateKey("last_used_category"), 0)
+
+    val lastUsedNovelCategory: Preference<Int> = preferenceStore.getInt(
+        Preference.appStateKey("last_used_novel_category"),
+        0,
+    )
+
+    /**
+     * Whether novels leave the manga library for a library tab of their own.
+     */
+    val novelsInOwnTab: Preference<Boolean> = preferenceStore.getBoolean("pref_novels_in_own_tab", false)
     val animeUpdateCategories = preferenceStore.getStringSet(LIBRARY_UPDATE_ANIME_CATEGORIES_PREF_KEY, emptySet())
 
     val updateCategories: Preference<Set<String>> =

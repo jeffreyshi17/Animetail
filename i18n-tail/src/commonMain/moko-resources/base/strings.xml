@@ -609,5 +609,8 @@
     <string name="text_next_chapter">Next: %1$s</string>
     <string name="text_end_of_chapters">No more chapters</string>
     <string name="text_chapter_progress">Progress: %1$d%%</string>
+    <string name="label_novel_library">Novels</string>
     <string name="local_text_front_matter">Front matter</string>
+    <string name="pref_novels_in_own_tab">Show novels in their own tab</string>
+    <string name="pref_novels_in_own_tab_summary">Moves novels out of the manga library into a Novels tab</string>
 </resources>

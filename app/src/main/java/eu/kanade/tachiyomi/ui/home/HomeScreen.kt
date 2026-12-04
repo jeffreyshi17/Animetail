@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -89,6 +91,7 @@ import soup.compose.material.motion.animation.materialFadeThroughIn
 import soup.compose.material.motion.animation.materialFadeThroughOut
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
@@ -147,6 +150,29 @@ sealed interface TopLevelRoute : NavKey {
             return TabOptions(
                 title = stringResource(AYMR.strings.label_manga_library),
                 icon = rememberAnimatedVectorPainter(image, isSelected),
+            )
+        }
+    }
+
+    /**
+     * The manga library's novels, when they have a tab of their own.
+     */
+    @Serializable
+    data object NovelLibrary : TopLevelRoute {
+        @Composable
+        override fun isEnabled(): Boolean {
+            val context = LocalContext.current
+            val novelsInOwnTab by remember { context.appGraph.libraryPreferences.novelsInOwnTab }.collectAsState()
+            return novelsInOwnTab
+        }
+
+        @Composable
+        override fun options(isSelected: Boolean): TabOptions {
+            return TabOptions(
+                title = stringResource(TLMR.strings.label_novel_library),
+                icon = rememberVectorPainter(
+                    if (isSelected) Icons.AutoMirrored.Filled.MenuBook else Icons.AutoMirrored.Outlined.MenuBook,
+                ),
             )
         }
     }
@@ -335,6 +361,9 @@ fun HomeScreen() {
                         entry<TopLevelRoute.MangaLibrary> {
                             MangaLibraryTab()
                         }
+                        entry<TopLevelRoute.NovelLibrary> {
+                            MangaLibraryTab(novels = true)
+                        }
                         entry<TopLevelRoute.Updates> {
                             UpdatesTab()
                         }
@@ -350,6 +379,14 @@ fun HomeScreen() {
                     },
                 )
             }
+        }
+    }
+
+    // Turning the novels tab off while on it goes back to the manga library, where they are now
+    val novelsInOwnTab by appGraph.libraryPreferences.novelsInOwnTab.collectAsState()
+    LaunchedEffect(novelsInOwnTab) {
+        if (!novelsInOwnTab && tabNavigator.current == TopLevelRoute.NovelLibrary) {
+            tabNavigator.replaceAll(TopLevelRoute.MangaLibrary)
         }
     }
 

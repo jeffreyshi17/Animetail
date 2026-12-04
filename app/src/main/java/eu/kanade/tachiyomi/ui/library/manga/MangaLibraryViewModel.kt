@@ -12,15 +12,18 @@ import androidx.compose.ui.util.fastMapNotNull
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.Assisted
+import dev.zacsweers.metro.AssistedFactory
+import dev.zacsweers.metro.AssistedInject
 import dev.zacsweers.metro.ContributesIntoMap
-import dev.zacsweers.metro.Inject
-import dev.zacsweers.metro.binding
-import dev.zacsweers.metrox.viewmodel.ViewModelKey
+import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactory
+import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactoryKey
 import eu.kanade.core.preference.PreferenceMutableState
 import eu.kanade.core.preference.asState
 import eu.kanade.core.util.fastFilterNot
 import eu.kanade.core.util.fastPartition
 import eu.kanade.domain.base.BasePreferences
+import eu.kanade.domain.entries.manga.interactor.IsNovel
 import eu.kanade.domain.entries.manga.interactor.UpdateManga
 import eu.kanade.domain.items.chapter.interactor.SetReadStatus
 import eu.kanade.presentation.entries.DownloadAction
@@ -99,11 +102,11 @@ import kotlin.time.Duration.Companion.seconds
  */
 typealias MangaLibraryMap = Map<Category, List<MangaLibraryItem>>
 
-@Inject
-@ViewModelKey
-@ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
+@AssistedInject
 @Suppress("LargeClass")
 class MangaLibraryViewModel(
+    /** Whether this is the novels tab, rather than the manga library. */
+    @Assisted private val isNovelTab: Boolean,
     private val getLibraryManga: GetLibraryManga,
     private val getCategories: GetVisibleMangaCategories,
     private val getAllCategories: GetMangaCategories,
@@ -123,14 +126,22 @@ class MangaLibraryViewModel(
     // SY -->
     private val getTracks: GetMangaTracks,
     // SY <--
+    private val isNovel: IsNovel,
 ) : ViewModel() {
+
+    @AssistedFactory
+    @ManualViewModelAssistedFactoryKey
+    @ContributesIntoMap(AppScope::class)
+    interface Factory : ManualViewModelAssistedFactory {
+        fun create(isNovelTab: Boolean): MangaLibraryViewModel
+    }
 
     val state: StateFlow<MangaLibraryViewModel.State>
         field = MutableStateFlow<MangaLibraryViewModel.State>(State())
 
-    private var savedCategoryIndex: Int by libraryPreferences.lastUsedCategory.asState(
-        viewModelScope,
-    )
+    private var savedCategoryIndex: Int by (
+        if (isNovelTab) libraryPreferences.lastUsedNovelCategory else libraryPreferences.lastUsedCategory
+        ).asState(viewModelScope)
 
     var activeCategoryIndex: Int
         get() {
@@ -465,8 +476,21 @@ class MangaLibraryViewModel(
             getLibraryManga.subscribe(),
             getLibraryItemPreferencesFlow(),
             downloadCache.changes,
-        ) { libraryMangaList, prefs, _ ->
-            libraryMangaList
+            libraryPreferences.novelsInOwnTab.changes(),
+        ) { allLibraryManga, prefs, _, novelsInOwnTab ->
+            val content = MangaLibraryContent.of(isNovelTab, novelsInOwnTab)
+            val novelIds = if (content == MangaLibraryContent.ALL) {
+                emptySet()
+            } else {
+                allLibraryManga.filter { isNovel.await(it.manga) }.mapTo(HashSet()) { it.id }
+            }
+            val isNovelEntry = { libraryManga: LibraryManga -> libraryManga.id in novelIds }
+            val hiddenCategories = content.categoriesOfOtherTab(
+                allLibraryManga.groupBy { it.category },
+                isNovelEntry,
+            )
+            val libraryMangaList = allLibraryManga.filter { content.includes(isNovelEntry(it)) }
+            hiddenCategories to libraryMangaList
                 .map { libraryManga ->
                     // Display mode based on user preference: take it from global library setting or category
                     MangaLibraryItem(
@@ -507,9 +531,9 @@ class MangaLibraryViewModel(
             getAllCategories.subscribe(),
             libraryMangasFlow,
             SecretCategoryLock.unlocked,
-        ) { allCategories, allLibraryManga, secretUnlocked ->
+        ) { allCategories, (hiddenCategories, allLibraryManga), secretUnlocked ->
             val (categories, libraryManga) = SecretCategoryFilter.apply(
-                allCategories = allCategories,
+                allCategories = allCategories.filterNot { it.id in hiddenCategories },
                 entriesByCategoryId = allLibraryManga,
                 entryId = { it.libraryManga.manga.id },
                 unlocked = secretUnlocked,
