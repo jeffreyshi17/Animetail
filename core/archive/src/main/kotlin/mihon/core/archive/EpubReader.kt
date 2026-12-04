@@ -2,6 +2,7 @@ package mihon.core.archive
 
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
+import org.jsoup.parser.Parser
 import java.io.Closeable
 import java.io.File
 import java.io.InputStream
@@ -49,10 +50,12 @@ class EpubReader(private val reader: ArchiveReader) : Closeable by reader {
     }
 
     /**
-     * Returns the package document where all the files are listed.
+     * Returns the package document where all the files are listed. It's XML: the HTML parser nests
+     * the self-closing manifest items and spine itemrefs inside each other, which hides all but the
+     * first page of the spine.
      */
     fun getPackageDocument(ref: String): Document {
-        return getInputStream(ref)!!.use { Jsoup.parse(it, null, "") }
+        return getInputStream(ref)!!.use { Jsoup.parse(it, null, "", Parser.xmlParser()) }
     }
 
     /**
