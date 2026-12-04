@@ -13,11 +13,16 @@ import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.data.download.manga.model.MangaDownload
 import eu.kanade.tachiyomi.data.library.manga.MangaLibraryUpdateNotifier
 import eu.kanade.tachiyomi.data.notification.NotificationHandler
+import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.HttpException
 import eu.kanade.tachiyomi.network.NetworkHelper
+import eu.kanade.tachiyomi.network.await
+import eu.kanade.tachiyomi.source.NovelSourceCompat
 import eu.kanade.tachiyomi.source.UnmeteredSource
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
+import eu.kanade.tachiyomi.ui.reader.loader.NovelHttpPageLoader
+import eu.kanade.tachiyomi.util.novel.NovelHtml
 import eu.kanade.tachiyomi.util.storage.DiskUtil
 import eu.kanade.tachiyomi.util.storage.DiskUtil.NOMEDIA_FILE
 import eu.kanade.tachiyomi.util.storage.renameToOrCopy
@@ -52,6 +57,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.core.archive.ZipWriter
@@ -430,6 +436,11 @@ class MangaDownloader(
 
         val tmpDir = mangaDir.createDirectory(chapterDirname + TMP_DIR_SUFFIX)!!
 
+        if (NovelSourceCompat.isNovelSource(download.source)) {
+            downloadTextChapter(download, slots, pagesStarted, mangaDir, tmpDir, chapterDirname)
+            return
+        }
+
         try {
             // If the page list already exists, start from the file
             val pageList = download.pages ?: run {
@@ -520,6 +531,115 @@ class MangaDownloader(
             download.status = MangaDownload.State.ERROR
             notifier.onError(error.message, download.chapter.name, download.manga.title, download.manga.id)
         }
+    }
+
+    /**
+     * Downloads a chapter of a novel source: its text as [TextChapterFiles.CONTENT_FILE] and its
+     * images next to it, always as a folder since a CBZ is for page images.
+     */
+    private suspend fun downloadTextChapter(
+        download: MangaDownload,
+        slots: Semaphore,
+        pagesStarted: CompletableDeferred<Unit>,
+        mangaDir: UniFile,
+        tmpDir: UniFile,
+        chapterDirname: String,
+    ) {
+        try {
+            // The chapter is the source's single page of text; it shows as one page in the queue
+            val source = download.source
+            val page = source.getPageList(download.chapter.toSChapter()).firstOrNull()
+                ?: throw Exception(context.stringResource(MR.strings.page_list_empty_error))
+            download.pages = listOf(page)
+            download.status = MangaDownload.State.DOWNLOADING
+
+            slots.withPermit {
+                pagesStarted.complete(Unit)
+                page.status = Page.State.LOAD_PAGE
+                val baseUrl = NovelHttpPageLoader.chapterUrl(source, page.url)
+                val text = page.text ?: NovelSourceCompat.fetchPageText(source, page)
+                val html = NovelHtml.sanitize(text, baseUrl)
+
+                page.status = Page.State.DOWNLOAD_IMAGE
+                val imageUrls = NovelHtml.imageUrls(html, baseUrl)
+                val imagesDir = if (imageUrls.isNotEmpty()) {
+                    tmpDir.findFile(TextChapterFiles.IMAGES_DIR)
+                        ?: tmpDir.createDirectory(TextChapterFiles.IMAGES_DIR)!!
+                } else {
+                    null
+                }
+                val downloadedImages = imageUrls.mapIndexedNotNull { index, url ->
+                    page.progress = 100 * index / imageUrls.size
+                    downloadTextImage(source, url, imagesDir!!, index)?.let { url to it }
+                }.toMap()
+
+                tmpDir.findFile(TextChapterFiles.CONTENT_FILE)?.delete()
+                tmpDir.createFile(TextChapterFiles.CONTENT_FILE)!!.openOutputStream().use {
+                    it.write(TextChapterFiles.localHtml(html, baseUrl, downloadedImages).toByteArray())
+                }
+                page.progress = 100
+                page.status = Page.State.READY
+                notifier.onProgressChange(download)
+            }
+
+            createComicInfoFile(tmpDir, download.manga, download.chapter, download.source)
+            val chapterDir = tmpDir.renameToOrCopy(chapterDirname)
+                ?: throw IOException("Failed to move ${tmpDir.name} to $chapterDirname")
+            cache.addChapter(chapterDirname, mangaDir, download.manga)
+            DiskUtil.createNoMediaFile(chapterDir, context)
+            download.status = MangaDownload.State.DOWNLOADED
+        } catch (error: Throwable) {
+            if (error is CancellationException) throw error
+            logcat(LogPriority.ERROR, error)
+            download.pages?.forEach { it.status = Page.State.ERROR }
+            download.status = MangaDownload.State.ERROR
+            notifier.onError(error.message, download.chapter.name, download.manga.title, download.manga.id)
+        } finally {
+            pagesStarted.complete(Unit)
+        }
+    }
+
+    /**
+     * Downloads the [index]th image of a text chapter into [imagesDir] and returns its file name,
+     * or null when the server says it's gone, since the chapter still reads without it. Any other
+     * failure fails the download, so it can be retried.
+     */
+    private suspend fun downloadTextImage(source: HttpSource, url: String, imagesDir: UniFile, index: Int): String? {
+        val name = TextChapterFiles.imageName(index, "tmp")
+        imagesDir.listFiles()
+            ?.firstOrNull { it.name?.startsWith(name.substringBeforeLast('.') + ".") == true && it.name != name }
+            ?.let { return it.name }
+
+        return flow {
+            val file = imagesDir.findFile(name) ?: imagesDir.createFile(name)!!
+            val response = source.client.newCall(GET(url, source.headers)).await()
+            val result = response.use {
+                when {
+                    it.code == 404 || it.code == 410 -> null
+
+                    !it.isSuccessful -> throw HttpException(it.code)
+
+                    else -> {
+                        throttler.bytesPerSecond(downloadPreferences.downloadSpeedLimit.get().toLong() * 1024)
+                        throttler.source(it.body.source()).buffer().saveTo(file.openOutputStream())
+                        val finalName = TextChapterFiles.imageName(index, getImageExtension(it, file))
+                        (file.renameToOrCopy(finalName) ?: file).name
+                    }
+                }
+            }
+            if (result == null) file.delete()
+            emit(result)
+        }
+            .retryWhen { error, attempt ->
+                if (error !is CancellationException && attempt < 3) {
+                    delay((2L shl attempt.toInt()).seconds)
+                    true
+                } else {
+                    false
+                }
+            }
+            .flowOn(Dispatchers.IO)
+            .first()
     }
 
     /**

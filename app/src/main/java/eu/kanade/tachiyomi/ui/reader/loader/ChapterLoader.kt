@@ -100,6 +100,22 @@ class ChapterLoader(
             source = source,
         )
         return when {
+            isDownloaded && NovelSourceCompat.isNovelSource(source) -> {
+                val chapterDir = downloadProvider.findChapterDir(
+                    dbChapter.name,
+                    dbChapter.scanlator,
+                    dbChapter.url,
+                    manga.ogTitle,
+                    source,
+                )
+                if (chapterDir != null && DownloadedTextPageLoader.isTextChapter(chapterDir)) {
+                    DownloadedTextPageLoader(chapter, chapterDir)
+                } else {
+                    // Downloaded as images, before the source was a novel source
+                    DownloadPageLoader(context, chapter, manga, source, downloadManager, downloadProvider)
+                }
+            }
+
             isDownloaded -> DownloadPageLoader(
                 context,
                 chapter,
