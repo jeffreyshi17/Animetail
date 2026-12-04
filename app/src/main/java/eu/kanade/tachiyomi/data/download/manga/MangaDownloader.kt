@@ -423,6 +423,7 @@ class MangaDownloader(
             download.chapter.name,
             download.chapter.scanlator,
             download.chapter.url,
+            download.source,
         )
 
         // Being stopped after the download is moved into place but before it's indexed leaves a finished download

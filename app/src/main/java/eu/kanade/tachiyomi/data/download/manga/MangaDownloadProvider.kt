@@ -7,6 +7,7 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.source.MangaSource
+import eu.kanade.tachiyomi.source.NovelSourceCompat
 import eu.kanade.tachiyomi.util.lang.Hash.md5
 import eu.kanade.tachiyomi.util.storage.DiskUtil
 import kotlinx.coroutines.Dispatchers
@@ -217,6 +218,26 @@ class MangaDownloadProvider(
     ): String {
         return ChapterDirNameParts(chapterName, chapterScanlator, chapterUrl)
             .dirName(disallowNonAsciiFilenames, enableChapterNameHash)
+    }
+
+    /**
+     * The folder name a chapter of [source] downloads to. Text chapters of novel sources always carry
+     * the url hash, as if [LibraryPreferences.enableChapterNameHash] was on: books repeat chapter
+     * titles like "Interlude", and chapters sharing a folder would take each other's place.
+     */
+    fun getChapterDirName(
+        chapterName: String,
+        chapterScanlator: String?,
+        chapterUrl: String,
+        source: MangaSource,
+    ): String {
+        return getChapterDirName(
+            chapterName,
+            chapterScanlator,
+            chapterUrl,
+            enableChapterNameHash = NovelSourceCompat.isNovelSource(source) ||
+                libraryPreferences.enableChapterNameHash.get(),
+        )
     }
 
     /**

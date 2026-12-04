@@ -344,7 +344,7 @@ class MangaDownloadManager(
             .firstOrNull()
             ?: return
 
-        var newName = provider.getChapterDirName(newChapter.name, newChapter.scanlator, newChapter.url)
+        var newName = provider.getChapterDirName(newChapter.name, newChapter.scanlator, newChapter.url, source)
         if (oldDownload.isFile && oldDownload.extension == "cbz") {
             newName += ".cbz"
         }
