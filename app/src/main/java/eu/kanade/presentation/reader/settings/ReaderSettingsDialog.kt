@@ -16,6 +16,7 @@ import eu.kanade.presentation.components.TabbedDialog
 import eu.kanade.presentation.components.TabbedDialogPaddings
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsViewModel
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.i18n.stringResource
 
 @Composable
@@ -24,9 +25,16 @@ fun ReaderSettingsDialog(
     onShowMenus: () -> Unit,
     onHideMenus: () -> Unit,
     viewModel: ReaderSettingsViewModel,
+    isText: Boolean = false,
 ) {
     val tabTitles = listOf(
-        stringResource(MR.strings.pref_category_reading_mode),
+        if (isText) {
+            stringResource(
+                TLMR.strings.pref_category_text,
+            )
+        } else {
+            stringResource(MR.strings.pref_category_reading_mode)
+        },
         stringResource(MR.strings.pref_category_general),
         stringResource(MR.strings.custom_filter),
     )
@@ -60,7 +68,7 @@ fun ReaderSettingsDialog(
                     .verticalScroll(rememberScrollState()),
             ) {
                 when (page) {
-                    0 -> ReadingModePage(viewModel)
+                    0 -> if (isText) TextSettingsPage(viewModel) else ReadingModePage(viewModel)
                     1 -> GeneralPage(viewModel)
                     2 -> ColorFilterPage(viewModel)
                 }

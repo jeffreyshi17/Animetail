@@ -590,4 +590,22 @@
     <string name="auto_download_default">Default</string>
     <string name="auto_download_always">Always</string>
     <string name="auto_download_never">Never</string>
+    <!-- Novels -->
+    <string name="pref_category_text">Text</string>
+    <string name="text_size">Text size</string>
+    <string name="text_font">Font</string>
+    <string name="text_font_original">Original</string>
+    <string name="text_font_serif">Serif</string>
+    <string name="text_font_sans_serif">Sans serif</string>
+    <string name="text_font_monospace">Monospace</string>
+    <string name="text_line_height">Line height</string>
+    <string name="text_margin">Margins</string>
+    <string name="text_theme">Theme</string>
+    <string name="text_theme_sepia">Sepia</string>
+    <string name="text_alignment">Alignment</string>
+    <string name="text_alignment_start">Left</string>
+    <string name="text_alignment_justify">Justified</string>
+    <string name="text_alignment_center">Centered</string>
+    <string name="text_next_chapter">Next: %1$s</string>
+    <string name="text_end_of_chapters">No more chapters</string>
 </resources>

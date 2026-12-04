@@ -91,6 +91,7 @@ import eu.kanade.tachiyomi.data.connections.discord.DiscordRPCService
 import eu.kanade.tachiyomi.data.connections.discord.ReaderData
 import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.data.notification.Notifications
+import eu.kanade.tachiyomi.source.NovelSourceCompat
 import eu.kanade.tachiyomi.source.manga.isNsfw
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
@@ -99,10 +100,12 @@ import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.reader.ReaderViewModel.SetAsCoverResult.AddToLibraryFirst
 import eu.kanade.tachiyomi.ui.reader.ReaderViewModel.SetAsCoverResult.Error
 import eu.kanade.tachiyomi.ui.reader.ReaderViewModel.SetAsCoverResult.Success
+import eu.kanade.tachiyomi.ui.reader.loader.TextPageLoader
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.model.ViewerChapters
 import eu.kanade.tachiyomi.ui.reader.setting.GeneralSettings
+import eu.kanade.tachiyomi.ui.reader.setting.ReaderBottomButton
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsViewModel
@@ -115,6 +118,8 @@ import eu.kanade.tachiyomi.ui.reader.viewer.collectChanges
 import eu.kanade.tachiyomi.ui.reader.viewer.pager.PagerConfig
 import eu.kanade.tachiyomi.ui.reader.viewer.pager.PagerViewer
 import eu.kanade.tachiyomi.ui.reader.viewer.pager.R2LPagerViewer
+import eu.kanade.tachiyomi.ui.reader.viewer.text.TextDocument
+import eu.kanade.tachiyomi.ui.reader.viewer.text.TextViewer
 import eu.kanade.tachiyomi.ui.reader.viewer.webgpu.WebGpuViewer
 import eu.kanade.tachiyomi.ui.reader.viewer.webtoon.WebtoonViewer
 import eu.kanade.tachiyomi.ui.webview.WebViewActivity
@@ -176,6 +181,20 @@ class ReaderActivity : BaseActivity() {
                 addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
             }
         }
+
+        /**
+         * Positions of the slider through a text chapter, one per percent from 1 to 100.
+         */
+        private const val TEXT_SLIDER_STEPS = 100
+
+        /**
+         * Buttons for image settings, which text chapters don't have.
+         */
+        private val TEXT_HIDDEN_BUTTONS = listOf(
+            ReaderBottomButton.ReadingMode,
+            ReaderBottomButton.Crop,
+            ReaderBottomButton.PageLayout,
+        ).map { it.value }
     }
 
     @Inject private lateinit var readerPreferences: ReaderPreferences
@@ -196,6 +215,11 @@ class ReaderActivity : BaseActivity() {
     private var readingModeToast: Toast? = null
     private val displayRefreshHost by lazy { DisplayRefreshHost(readerPreferences) }
     private val navigationOverlayState = ReaderNavigationOverlayState()
+
+    /**
+     * Whether the viewer was just swapped for a chapter of the other kind, text or images.
+     */
+    private var viewerSwappedForContent = false
 
     private val windowInsetsController by lazy { WindowInsetsControllerCompat(window, window.decorView) }
 
@@ -250,7 +274,11 @@ class ReaderActivity : BaseActivity() {
             LaunchedEffect(navigation) {
                 if (navigation == null) return@LaunchedEffect
                 val showOnStart = forceNavigationOverlay || settingsViewModel.general.value.navigationOverlayOnStart
+                val wasShown = navigationOverlayState.visible
                 navigationOverlayState.setNavigation(navigation, showOnStart)
+                // The tap zones changed with the kind of chapter, not by choice, so there's nothing new to show
+                if (viewerSwappedForContent && !wasShown) navigationOverlayState.hide()
+                viewerSwappedForContent = false
             }
 
             val focusRequester = remember { FocusRequester() }
@@ -284,7 +312,9 @@ class ReaderActivity : BaseActivity() {
                     colorBlendMode = colorOverlayBlendMode,
                 )
 
-                if (!state.menuVisible && showPageNumber) {
+                // A text chapter is one page, so its count says nothing
+                val isText = viewerFlow.collectAsState().value is TextViewer
+                if (!state.menuVisible && showPageNumber && !isText) {
                     Box(modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding()) {
                         PageIndicatorText(currentPage = state.currentPageText, totalPages = state.totalPages)
                     }
@@ -583,6 +613,19 @@ class ReaderActivity : BaseActivity() {
         val verticalNavigatorOnLeft by readerPreferences.verticalNavigatorOnLeft.collectAsState()
         val verticalNavigatorHeight by readerPreferences.verticalNavigatorHeight.collectAsState()
 
+        // A text chapter is one page: the slider moves through its text in percent instead, and the
+        // image settings don't apply
+        val textViewer = currentViewer as? TextViewer
+        // The percent read, from 1 to 100
+        val textSliderPosition = textViewer?.let {
+            state.textProgress * (TEXT_SLIDER_STEPS - 1) / TextDocument.PROGRESS_MAX + 1
+        }
+        val bottomButtons = if (textViewer != null) {
+            readerBottomButtons - TEXT_HIDDEN_BUTTONS.toSet()
+        } else {
+            readerBottomButtons
+        }
+
         ReaderAppBars(
             visible = state.menuVisible,
             fullscreen = isFullscreen,
@@ -615,11 +658,15 @@ class ReaderActivity : BaseActivity() {
             enabledNext = state.viewerChapters?.nextChapter != null,
             onPreviousChapter = ::loadPreviousChapter,
             enabledPrevious = state.viewerChapters?.prevChapter != null,
-            currentPage = state.currentPage,
-            totalPages = state.totalPages,
+            currentPage = textSliderPosition ?: state.currentPage,
+            totalPages = if (textViewer != null) TEXT_SLIDER_STEPS else state.totalPages,
             onPageIndexChange = {
                 isScrollingThroughPages = true
-                moveToPageIndex(it)
+                if (textViewer != null) {
+                    textViewer.seek(it * TextDocument.PROGRESS_MAX / (TEXT_SLIDER_STEPS - 1))
+                } else {
+                    moveToPageIndex(it)
+                }
             },
             onPageIndexChangeFinished = {
                 isScrollingThroughPages = false
@@ -651,8 +698,8 @@ class ReaderActivity : BaseActivity() {
             onClickAutoScrollHelp = viewModel::openAutoScrollHelpDialog,
             onClickRetryAll = ::exhRetryAll,
             onClickRetryAllHelp = viewModel::openRetryAllHelp,
-            currentPageText = state.currentPageText,
-            enabledButtons = readerBottomButtons,
+            currentPageText = textSliderPosition?.toString() ?: state.currentPageText,
+            enabledButtons = bottomButtons,
             dualPageSplitEnabled = dualPageSplitPaged,
             doublePages = state.doublePages,
             onClickPageLayout = {
@@ -698,6 +745,7 @@ class ReaderActivity : BaseActivity() {
                     onShowMenus = { setMenuVisibility(true) },
                     onHideMenus = { setMenuVisibility(false) },
                     viewModel = settingsViewModel,
+                    isText = textViewer != null,
                 )
             }
 
@@ -921,8 +969,9 @@ class ReaderActivity : BaseActivity() {
     private fun updateViewer() {
         val prevViewer = viewer
         val readingMode = viewModel.getMangaReadingMode()
-        settingsViewModel.setViewerReadingMode(ReadingMode.fromPreference(readingMode))
-        val newViewer = ReadingMode.toViewer(readingMode, this)
+        // Novel sources only have text chapters; local entries are checked once a chapter loads
+        val isText = viewModel.state.value.source?.let(NovelSourceCompat::isNovelSource) == true
+        val newViewer = if (isText) createTextViewer() else createPageViewer(readingMode)
 
         setOrientation(viewModel.getMangaOrientation())
 
@@ -938,7 +987,7 @@ class ReaderActivity : BaseActivity() {
             viewModel.state.value.lastShiftDoubleState?.let { newViewer.config.shiftDoublePage = it }
         }
 
-        if (readerPreferences.showReadingMode.get()) {
+        if (readerPreferences.showReadingMode.get() && newViewer !is TextViewer) {
             // SY <--
             showReadingModeToast(viewModel.getMangaReadingMode())
         }
@@ -947,6 +996,31 @@ class ReaderActivity : BaseActivity() {
         // AM (DISCORD) -->
         updateDiscordRPC(exitingReader = false)
         // <-- AM (DISCORD)
+    }
+
+    private fun createPageViewer(readingMode: Int): Viewer {
+        settingsViewModel.setViewerReadingMode(ReadingMode.fromPreference(readingMode))
+        return ReadingMode.toViewer(readingMode, this)
+    }
+
+    private fun createTextViewer(): Viewer {
+        // Text scrolls vertically, so it takes the tap zones of the vertical viewers
+        settingsViewModel.setViewerReadingMode(ReadingMode.WEBTOON)
+        return TextViewer(this)
+    }
+
+    /**
+     * Swaps the viewer when the chapter on screen is text and the viewer shows images, or the other
+     * way around. Local entries can hold both, and a file's kind is only known once it loads.
+     */
+    private fun ensureViewerFor(chapter: ReaderChapter) {
+        val isText = chapter.pageLoader is TextPageLoader
+        val current = viewer
+        if (current != null && isText == (current is TextViewer)) return
+        viewerSwappedForContent = current != null
+        val newViewer = if (isText) createTextViewer() else createPageViewer(viewModel.getMangaReadingMode())
+        current?.destroy()
+        viewerFlow.value = newViewer
     }
 
     private fun openMangaScreen() {
@@ -999,6 +1073,7 @@ class ReaderActivity : BaseActivity() {
      */
     private fun setChapters(viewerChapters: ViewerChapters) {
         isLoadingViewer = false
+        ensureViewerFor(viewerChapters.currChapter)
         // SY -->
         val state = viewModel.state.value
         if (state.indexChapterToShift != null && state.indexPageToShift != null) {
@@ -1058,7 +1133,7 @@ class ReaderActivity : BaseActivity() {
      * Tells the presenter to load the next chapter and mark it as active. The progress dialog
      * should be automatically shown.
      */
-    private fun loadNextChapter() {
+    fun loadNextChapter() {
         lifecycleScope.launch {
             viewModel.loadNextChapter()
             moveToPageIndex(0)
@@ -1072,7 +1147,7 @@ class ReaderActivity : BaseActivity() {
      * Tells the presenter to load the previous chapter and mark it as active. The progress dialog
      * should be automatically shown.
      */
-    private fun loadPreviousChapter() {
+    fun loadPreviousChapter() {
         lifecycleScope.launch {
             viewModel.loadPreviousChapter()
             moveToPageIndex(0)

@@ -6,6 +6,7 @@ import eu.kanade.tachiyomi.data.download.manga.MangaDownloadManager
 import eu.kanade.tachiyomi.data.download.manga.MangaDownloadProvider
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.source.MangaSource
+import eu.kanade.tachiyomi.source.NovelSourceCompat
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
@@ -63,8 +64,11 @@ class ChapterLoader(
                 }
 
                 // If the chapter is partially read, set the starting page to the last the user read
-                // otherwise use the requested page.
-                if (!chapter.chapter.read || readerPreferences.preserveReadingPosition.get() || page != null) {
+                // otherwise use the requested page. A text chapter is one page, and the text viewer
+                // restores the position within it from the chapter's progress itself.
+                if (loader is TextPageLoader) {
+                    chapter.requestedPage = 0
+                } else if (!chapter.chapter.read || readerPreferences.preserveReadingPosition.get() || page != null) {
                     chapter.requestedPage = page ?: chapter.chapter.last_page_read
                 }
 
@@ -112,6 +116,8 @@ class ChapterLoader(
                     is Format.Epub -> EpubPageLoader(format.file.epubReader(context))
                 }
             }
+
+            source is HttpSource && NovelSourceCompat.isNovelSource(source) -> NovelHttpPageLoader(chapter, source)
 
             source is HttpSource -> HttpPageLoader(
                 chapter,

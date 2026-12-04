@@ -13,6 +13,7 @@ import eu.kanade.tachiyomi.ui.reader.viewer.ViewerNavigation
 import eu.kanade.tachiyomi.ui.reader.viewer.navigation.LNavigation
 import eu.kanade.tachiyomi.ui.reader.viewer.navigation.RightAndLeftNavigation
 import eu.kanade.tachiyomi.ui.reader.viewer.pager.SimplePagedSettings
+import eu.kanade.tachiyomi.ui.reader.viewer.text.TextSettings
 import eu.kanade.tachiyomi.ui.reader.viewer.webgpu.WebGpuLongStripSettings
 import eu.kanade.tachiyomi.ui.reader.viewer.webgpu.WebGpuPagedSettings
 import eu.kanade.tachiyomi.ui.reader.viewer.webgpu.WebGpuSettings
@@ -104,6 +105,27 @@ class ReaderSettingsViewModel(
             volumeKeysInverted = readWithVolumeKeysInverted.get(),
             alwaysShowChapterTransition = alwaysShowChapterTransition.get(),
             navigationOverlayOnStart = showNavigationOverlayOnStart.get(),
+        )
+    }
+
+    /**
+     * Settings of the text viewer for novels.
+     */
+    val text = settings(
+        preferences.textSize,
+        preferences.textFont,
+        preferences.textLineHeight,
+        preferences.textMargin,
+        preferences.textTheme,
+        preferences.textAlignment,
+    ) {
+        TextSettings(
+            size = textSize.get(),
+            font = textFont.get(),
+            lineHeight = textLineHeight.get(),
+            margin = textMargin.get(),
+            theme = textTheme.get(),
+            alignment = textAlignment.get(),
         )
     }
 

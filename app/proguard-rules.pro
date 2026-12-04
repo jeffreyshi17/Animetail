@@ -131,3 +131,8 @@
     public <init>();
     public void destroy();
 }
+
+# Methods the text reader's page script calls by name
+-keepclassmembers class eu.kanade.tachiyomi.ui.reader.viewer.text.TextWebView$Bridge {
+    @android.webkit.JavascriptInterface <methods>;
+}

@@ -44,6 +44,7 @@ import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.reader.loader.ChapterLoader
 import eu.kanade.tachiyomi.ui.reader.loader.DownloadPageLoader
 import eu.kanade.tachiyomi.ui.reader.loader.HttpPageLoader
+import eu.kanade.tachiyomi.ui.reader.loader.TextPageLoader
 import eu.kanade.tachiyomi.ui.reader.model.InsertPage
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
@@ -53,6 +54,7 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import eu.kanade.tachiyomi.ui.reader.setting.WebtoonDetection
 import eu.kanade.tachiyomi.ui.reader.setting.WebtoonVerdict
+import eu.kanade.tachiyomi.ui.reader.viewer.text.TextDocument
 import eu.kanade.tachiyomi.util.chapter.filterDownloaded
 import eu.kanade.tachiyomi.util.chapter.removeDuplicates
 import eu.kanade.tachiyomi.util.editCover
@@ -676,6 +678,8 @@ class ReaderViewModel(
         chapterPageIndex = pageIndex
 
         if (incognitoMode || page.status == Page.State.ERROR) return
+        // A text chapter is one page: its progress comes from the scroll position, see onTextProgress
+        if (readerChapter.pageLoader is TextPageLoader) return
 
         val read = readerChapter.chapter.read || readerChapter.pages?.lastIndex == pageIndex
         if (pendingProgressChapter != readerChapter) saveChapterProgress()
@@ -684,6 +688,32 @@ class ReaderViewModel(
         pendingProgressSave?.cancel()
 
         if (readerChapter.pages?.lastIndex == pageIndex) {
+            pendingProgressChapter = null
+            writeChapterProgress(readerChapter, onComplete = true)
+        } else {
+            pendingProgressChapter = readerChapter
+            pendingProgressSave = viewModelScope.launch {
+                delay(PROGRESS_SAVE_DELAY)
+                saveChapterProgress()
+            }
+        }
+    }
+
+    /**
+     * Called by the text viewer as the reader scrolls through a text chapter, with the [progress]
+     * through it as a fraction of [TextDocument.PROGRESS_MAX]. Reaching the end of the text, [atEnd],
+     * marks the chapter read.
+     */
+    fun onTextProgress(page: ReaderPage, progress: Int, atEnd: Boolean) {
+        val readerChapter = page.chapter
+        mutableState.update { it.copy(textProgress = progress) }
+        if (incognitoMode) return
+
+        if (pendingProgressChapter != readerChapter) saveChapterProgress()
+        pendingProgressSave?.cancel()
+        readerChapter.chapter.last_page_read = progress
+
+        if (atEnd && !readerChapter.chapter.read) {
             pendingProgressChapter = null
             writeChapterProgress(readerChapter, onComplete = true)
         } else {
@@ -1341,6 +1371,8 @@ class ReaderViewModel(
         val autoScroll: Boolean = false,
         val isAutoScrollEnabled: Boolean = false,
         val ehAutoscrollFreq: String = "",
+        /** Progress through a text chapter, a fraction of [TextDocument.PROGRESS_MAX]. */
+        val textProgress: Int = 0,
     ) {
         val currentChapter: ReaderChapter?
             get() = viewerChapters?.currChapter

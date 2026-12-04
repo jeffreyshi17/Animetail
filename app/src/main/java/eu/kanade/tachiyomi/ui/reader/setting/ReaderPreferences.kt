@@ -308,6 +308,60 @@ class ReaderPreferences(
 
     // endregion
 
+    // region Text
+
+    /**
+     * Text size of novel chapters, in percent of the default.
+     */
+    val textSize: Preference<Int> = preferenceStore.getInt("pref_reader_text_size", 100)
+
+    val textFont: Preference<TextFont> = preferenceStore.getEnum("pref_reader_text_font", TextFont.ORIGINAL)
+
+    /**
+     * Line height of novel chapters, in tenths of the text size.
+     */
+    val textLineHeight: Preference<Int> = preferenceStore.getInt("pref_reader_text_line_height", 16)
+
+    /**
+     * Side margins of novel chapters, in dp.
+     */
+    val textMargin: Preference<Int> = preferenceStore.getInt("pref_reader_text_margin", 16)
+
+    val textTheme: Preference<TextTheme> = preferenceStore.getEnum("pref_reader_text_theme", TextTheme.AUTOMATIC)
+
+    val textAlignment: Preference<TextAlignment> = preferenceStore.getEnum(
+        "pref_reader_text_alignment",
+        TextAlignment.START,
+    )
+
+    // endregion
+
+    /**
+     * Font family of novel chapters. [ORIGINAL] keeps the chapter's own.
+     */
+    enum class TextFont(val titleRes: StringResource, val css: String?) {
+        ORIGINAL(TLMR.strings.text_font_original, null),
+        SERIF(TLMR.strings.text_font_serif, "serif"),
+        SANS_SERIF(TLMR.strings.text_font_sans_serif, "sans-serif"),
+        MONOSPACE(TLMR.strings.text_font_monospace, "monospace"),
+    }
+
+    /**
+     * Colours of novel chapters. [AUTOMATIC] follows the app's light or dark theme.
+     */
+    enum class TextTheme(val titleRes: StringResource) {
+        AUTOMATIC(MR.strings.automatic_background),
+        LIGHT(MR.strings.theme_light),
+        DARK(MR.strings.theme_dark),
+        SEPIA(TLMR.strings.text_theme_sepia),
+    }
+
+    enum class TextAlignment(val titleRes: StringResource, val css: String) {
+        START(TLMR.strings.text_alignment_start, "start"),
+        JUSTIFY(TLMR.strings.text_alignment_justify, "justify"),
+        CENTER(TLMR.strings.text_alignment_center, "center"),
+    }
+
     enum class FlashColor {
         BLACK,
         WHITE,
@@ -497,6 +551,12 @@ class ReaderPreferences(
                 )
             }
         }
+
+        const val TEXT_SIZE_MIN = 50
+        const val TEXT_SIZE_MAX = 300
+        const val TEXT_LINE_HEIGHT_MIN = 10
+        const val TEXT_LINE_HEIGHT_MAX = 30
+        const val TEXT_MARGIN_MAX = 96
 
         // SY -->
         val PageLayouts = listOf(
