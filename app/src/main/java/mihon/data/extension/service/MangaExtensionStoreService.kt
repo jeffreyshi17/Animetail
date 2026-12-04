@@ -179,7 +179,7 @@ class MangaExtensionStoreService(
         storeBaseUrl: String,
     ): MangaExtension.Available {
         return MangaExtension.Available(
-            name = netExt.name.substringAfter("Tachiyomi: "),
+            name = netExt.name.substringAfter("Tachiyomi: ").substringAfter("Tsundoku: "),
             pkgName = netExt.pkg,
             apkUrl = "$storeBaseUrl/apk/${netExt.apk}",
             iconUrl = "$storeBaseUrl/icon/${netExt.pkg}.png",

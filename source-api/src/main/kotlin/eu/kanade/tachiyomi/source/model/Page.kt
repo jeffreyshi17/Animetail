@@ -18,6 +18,12 @@ open class Page(
     val number: Int
         get() = index + 1
 
+    /**
+     * Text content of the page, for novel sources whose pages are text instead of images.
+     */
+    @Transient
+    var text: String? = null
+
     @Transient
     private val _statusFlow = MutableStateFlow(State.QUEUE)
 

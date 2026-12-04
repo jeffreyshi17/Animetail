@@ -52,6 +52,13 @@ internal object MangaExtensionLoader {
     private const val METADATA_NSFW = "tachiyomi.extension.nsfw"
     private const val METADATA_CONTENT_WARNING = "tachiyomi.extension.contentWarning"
 
+    // Novel extensions (Tsundoku / NovelSourcery) are manga extensions whose sources also implement
+    // NovelSource. They declare their own feature and metadata names, and load the same way.
+    private const val NOVEL_EXTENSION_FEATURE = "tachiyomi.novelextension"
+    private const val METADATA_NOVEL_SOURCE_CLASS = "tachiyomi.novelextension.class"
+    private const val METADATA_NOVEL_SOURCE_FACTORY = "tachiyomi.novelextension.factory"
+    private const val METADATA_NOVEL_NSFW = "tachiyomi.novelextension.nsfw"
+
     const val LIB_VERSION_MIN = 1.4
     const val LIB_VERSION_MAX = 1.6
 
@@ -335,9 +342,9 @@ internal object MangaExtensionLoader {
 
         val extName = metaData?.getString(METADATA_NAME)
             ?: appInfo?.let {
-                pkgManager.getApplicationLabel(it).toString().substringAfter(
-                    "Tachiyomi: ",
-                )
+                pkgManager.getApplicationLabel(it).toString()
+                    .substringAfter("Tachiyomi: ")
+                    .substringAfter("Tsundoku: ")
             }
             ?: pkgName
         val versionName = pkgInfo.versionName
@@ -355,7 +362,7 @@ internal object MangaExtensionLoader {
                 }
             }
 
-            metaData.getInt(METADATA_NSFW) == 1 -> ContentWarning.NSFW
+            metaData.getInt(METADATA_NSFW) == 1 || metaData.getInt(METADATA_NOVEL_NSFW) == 1 -> ContentWarning.NSFW
 
             else -> ContentWarning.SAFE
         }
@@ -437,6 +444,8 @@ internal object MangaExtensionLoader {
 
         val sourceClassString = metaData.getString(METADATA_SOURCE_FACTORY)
             ?: metaData.getString(METADATA_SOURCE_CLASS)
+            ?: metaData.getString(METADATA_NOVEL_SOURCE_FACTORY)
+            ?: metaData.getString(METADATA_NOVEL_SOURCE_CLASS)
         if (sourceClassString.isNullOrBlank()) {
             logcat(LogPriority.WARN) { "Missing source class for extension $extName" }
             return notLoaded(MangaExtension.NotLoaded.Reason.Malformed, libVersion)
@@ -493,7 +502,8 @@ internal object MangaExtensionLoader {
             lang = lang,
             contentWarning = contentWarning,
             sources = sources,
-            pkgFactory = metaData.getString(METADATA_SOURCE_FACTORY),
+            pkgFactory = metaData.getString(METADATA_SOURCE_FACTORY)
+                ?: metaData.getString(METADATA_NOVEL_SOURCE_FACTORY),
             icon = runCatching { appInfo.loadIcon(pkgManager) }.getOrNull(),
             isShared = extensionInfo.isShared,
             signatures = signatures,
@@ -543,7 +553,9 @@ internal object MangaExtensionLoader {
      * @param pkgInfo The package info of the application.
      */
     private fun isPackageAnExtension(pkgInfo: PackageInfo): Boolean {
-        val hasMangaFeature = pkgInfo.reqFeatures.orEmpty().any { it.name == EXTENSION_FEATURE }
+        val hasMangaFeature = pkgInfo.reqFeatures.orEmpty().any {
+            it.name == EXTENSION_FEATURE || it.name == NOVEL_EXTENSION_FEATURE
+        }
         val hasAnimeFeature = pkgInfo.reqFeatures.orEmpty().any {
             it.name == "tachiyomi.animeextension" || it.name == "tachiyomix.animeextension"
         }
