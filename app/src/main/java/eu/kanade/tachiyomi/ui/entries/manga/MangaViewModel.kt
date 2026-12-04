@@ -28,6 +28,7 @@ import eu.kanade.core.util.addOrRemove
 import eu.kanade.core.util.insertSeparators
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.entries.manga.interactor.GetExcludedScanlators
+import eu.kanade.domain.entries.manga.interactor.IsNovel
 import eu.kanade.domain.entries.manga.interactor.SetExcludedScanlators
 import eu.kanade.domain.entries.manga.interactor.UpdateManga
 import eu.kanade.domain.entries.manga.model.chaptersFiltered
@@ -136,6 +137,7 @@ class MangaViewModel(
     private val getMangaAndChapters: GetMangaWithChapters,
     // SY -->
     private val sourceManager: MangaSourceManager,
+    private val isNovel: IsNovel,
     private val setCustomMangaInfo: SetCustomMangaInfo,
     // SY <--
     private val getDuplicateLibraryManga: GetDuplicateLibraryManga,
@@ -293,6 +295,7 @@ class MangaViewModel(
                     isRefreshingData = needRefreshInfo || needRefreshChapter,
                     dialog = null,
                     downloadedOnly = basePreferences.downloadedOnly.get(),
+                    isNovel = isNovel.await(manga),
                 )
             }
 
@@ -1479,6 +1482,8 @@ class MangaViewModel(
             val relatedMangaCollection: List<RelatedManga>? = null,
             // KMK <--
             val downloadedOnly: Boolean = false,
+            /** Whether the chapters are text, whose progress is a fraction of the chapter rather than a page. */
+            val isNovel: Boolean = false,
         ) : State {
             val processedChapters by lazy {
                 chapters.applyFilters(manga).toList()

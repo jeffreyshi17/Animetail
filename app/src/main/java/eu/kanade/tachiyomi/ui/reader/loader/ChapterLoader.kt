@@ -125,13 +125,23 @@ class ChapterLoader(
                 downloadProvider,
             )
 
-            source is LocalMangaSource -> source.getFormat(chapter.chapter).let { format ->
-                when (format) {
-                    is Format.Directory -> DirectoryPageLoader(format.file)
-                    is Format.Archive -> ArchivePageLoader(format.file.archiveReader(context))
-                    is Format.Epub -> EpubPageLoader(format.file.epubReader(context))
+            source is LocalMangaSource -> source.getTextContent(chapter.chapter)
+                ?.let { LocalTextPageLoader(chapter, it) }
+                ?: source.getFormat(chapter.chapter).let { format ->
+                    when (format) {
+                        is Format.Directory -> DirectoryPageLoader(format.file)
+
+                        is Format.Archive -> ArchivePageLoader(format.file.archiveReader(context))
+
+                        // Text books came back as text content above, so this is a comic
+                        is Format.Epub -> EpubPageLoader(format.file.epubReader(context))
+
+                        is Format.Pdf -> PdfPageLoader(format.file, context)
+
+                        is Format.Text, is Format.Html, is Format.Fb2 ->
+                            error(context.stringResource(MR.strings.local_invalid_format))
+                    }
                 }
-            }
 
             source is HttpSource && NovelSourceCompat.isNovelSource(source) -> NovelHttpPageLoader(chapter, source)
 

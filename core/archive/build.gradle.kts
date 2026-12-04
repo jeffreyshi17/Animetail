@@ -14,4 +14,8 @@ dependencies {
     implementation(libs.re2j)
     implementation(libs.archive)
     implementation(libs.unifile)
+
+    // Tests
+    testImplementation(libs.bundles.test)
+    testRuntimeOnly(libs.junit.platform.launcher)
 }

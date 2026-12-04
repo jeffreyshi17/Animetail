@@ -608,4 +608,6 @@
     <string name="text_alignment_center">Centered</string>
     <string name="text_next_chapter">Next: %1$s</string>
     <string name="text_end_of_chapters">No more chapters</string>
+    <string name="text_chapter_progress">Progress: %1$d%%</string>
+    <string name="local_text_front_matter">Front matter</string>
 </resources>

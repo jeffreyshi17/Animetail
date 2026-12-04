@@ -70,6 +70,7 @@ import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.manga.getNameForMangaInfo
 import eu.kanade.tachiyomi.ui.entries.manga.ChapterList
 import eu.kanade.tachiyomi.ui.entries.manga.MangaViewModel
+import eu.kanade.tachiyomi.ui.reader.viewer.text.TextDocument
 import eu.kanade.tachiyomi.util.system.copyToClipboard
 import mihon.app.di.appGraph
 import mihon.core.navigation.LocalNavigator
@@ -594,6 +595,7 @@ private fun MangaScreenSmallImpl(
                         downloadProgressProvider = downloadProgressProvider,
                         onChapterSelected = onChapterSelected,
                         onChapterSwipe = onChapterSwipe,
+                        isNovel = state.isNovel,
                     )
                 }
             }
@@ -905,6 +907,7 @@ fun MangaScreenLargeImpl(
                                 downloadProgressProvider = downloadProgressProvider,
                                 onChapterSelected = onChapterSelected,
                                 onChapterSwipe = onChapterSwipe,
+                                isNovel = state.isNovel,
                             )
                         }
                     }
@@ -972,6 +975,7 @@ private fun LazyListScope.sharedChapterItems(
     downloadProgressProvider: (Long) -> Int = { 0 },
     onChapterSelected: (ChapterList.Item, Boolean, Boolean) -> Unit,
     onChapterSwipe: (ChapterList.Item, LibraryPreferences.ChapterSwipeAction) -> Unit,
+    isNovel: Boolean = false,
 ) {
     items(
         items = chapters,
@@ -1007,10 +1011,17 @@ private fun LazyListScope.sharedChapterItems(
                     readProgress = item.chapter.lastPageRead
                         .takeIf { !item.chapter.read && it > 0L }
                         ?.let {
-                            stringResource(
-                                MR.strings.chapter_progress,
-                                it + 1,
-                            )
+                            if (isNovel) {
+                                stringResource(
+                                    TLMR.strings.text_chapter_progress,
+                                    (it * 100 / TextDocument.PROGRESS_MAX).toInt(),
+                                )
+                            } else {
+                                stringResource(
+                                    MR.strings.chapter_progress,
+                                    it + 1,
+                                )
+                            }
                         },
                     scanlator = item.chapter.scanlator.takeIf { !it.isNullOrBlank() },
                     read = item.chapter.read,

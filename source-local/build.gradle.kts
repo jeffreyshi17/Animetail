@@ -39,4 +39,8 @@ dependencies {
     implementation(libs.jsoup)
 
     implementation(libs.kotlinx.datetime)
+
+    // Tests
+    testImplementation(libs.bundles.test)
+    testRuntimeOnly(libs.junit.platform.launcher)
 }
